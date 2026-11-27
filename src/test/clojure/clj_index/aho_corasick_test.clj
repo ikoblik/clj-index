@@ -166,9 +166,9 @@
         (are [from-node expected prefix-length]
              (let [link (@#'sut/get-skip-link
                          (sut/match-prefix tree from-node))]
-               (= (when expected (sut/match-prefix tree expected))
-                  (@#'sut/linked-node link))
-               (= prefix-length (@#'sut/prefix-length link)))
+               (and (identical? (when expected (sut/match-prefix tree expected))
+                                (@#'sut/linked-node link))
+                    (= prefix-length (@#'sut/prefix-length link))))
              "dha" "a" 1
              "dhab" "ab" 2
              "dhabc" "abc" 3
@@ -186,8 +186,8 @@
                    expected-node (when expected (sut/match-prefix tree expected))
                    linked-node (@#'sut/linked-node link)
                    linked-length (@#'sut/prefix-length link)]
-               (= expected-node linked-node)
-               (= prefix-length linked-length))
+               (and (identical? expected-node linked-node)
+                    (= prefix-length linked-length)))
              "abcd" "cd" 2
              "dh" nil 0
              "aaa" "aa" 2
@@ -234,4 +234,37 @@
           expected (map (juxt first last) ranges)]
       (is (= (into #{} expected)
              (into #{} (match (sut/ac-index ranges)
-                              (range 0 20))))))))
+                              (range 0 20)))))))
+  (testing "Empty and nil arguments"
+    (are [x] (nil? x)
+         (match (sut/ac-index []) "abc")
+         (match (sut/ac-index [""]) "abc")
+         (match (sut/ac-index ["a"]) nil)
+         (match (sut/ac-index ["a"]) "")
+         (match (sut/ac-index ["a"]) [])))
+  (testing "Streaming over long/infinite sequence without retaining head"
+    (let [idx (sut/ac-index [[200000 200001 200002]])]
+      (is (= [200000 200002]
+             (first (match idx (iterate inc 0)))))))
+  (testing "Randomized comparison against String.indexOf"
+    (let [rng (java.util.Random. 42)
+          alphabet "abc"
+          rand-str (fn [min-len max-len]
+                     (let [len (+ min-len (.nextInt rng (inc (- max-len min-len))))]
+                       (apply str (repeatedly len #(.charAt alphabet (.nextInt rng (count alphabet)))))))
+          oracle (fn [patterns ^String text]
+                   (into #{}
+                         (for [p (distinct (filter seq patterns))
+                               :let [plen (count p)]
+                               i (loop [from 0 acc []]
+                                   (let [j (.indexOf text ^String p (int from))]
+                                     (if (neg? j)
+                                       acc
+                                       (recur (inc j) (conj acc j)))))]
+                           [i (+ i plen -1)])))]
+      (dotimes [_ 1000]
+        (let [patterns (vec (repeatedly (inc (.nextInt rng 6)) #(rand-str 1 6)))
+              text (rand-str 0 30)]
+          (is (= (oracle patterns text)
+                 (into #{} (match (sut/ac-index patterns) text)))
+              (str "Mismatch for patterns=" (pr-str patterns) " text=" (pr-str text))))))))

@@ -189,7 +189,7 @@
                                             (set-output-link!
                                              child
                                              (linked-node output-link)
-                                             (prefix-length (get-output-link link-child)))))))
+                                             (prefix-length output-link))))))
         (enqueue-children child)
         (when-not (.isEmpty queue)
           (recur (.removeFirst queue)))))))
@@ -199,11 +199,11 @@
 
 (defn- match-seq*
   "Returns sequence of matches following output links from the node."
-  [^RecordLink link ^long index-from-root]
+  [^Box node ^long index-from-root]
   (map (fn [^RecordLink link]
          (let [match-length (prefix-length link)]
            [(- index-from-root match-length -1) index-from-root]))
-       (output-seq link)))
+       (output-seq node)))
 
 (defn- match-seq
   "Returns all possible matches at the given node."
@@ -227,46 +227,41 @@
 (defrecord ACIndex [^Box tree ^long max-length]
   Matcher
   (match [this data]
-    (let [inner (fn inner [data ;moving reference to current item
-                           data-idx ;index of the current item
-                           node ;moving reference to current node in index trie
-                           root ;reference to the data item that would be child of the
-                                ;root in index trie in the sequence [root-idx, data-idx]
-                           root-idx ;index of the first item in history within original data
-                           ]
-                  (when (seq data)
-                    (let [next-item (first data)
-                          ;;A. Find appropriate node for next-item
-                          child (get-child node next-item)
-                          skip-child (when-not child
-                                       ;;it should walk from skip link to next node
-                                       (follow-skip-link tree node next-item))
-                          new-root-idx (if child
-                                         root-idx
-                                         (- data-idx (prefix-length skip-child) -1))
-                          new-root (if child
-                                     root
-                                     (drop (- new-root-idx root-idx) root))
-                          new-node (or child
-                                       (linked-node skip-child))
-                          matches (match-seq new-node
-                                             (- data-idx new-root-idx))]
-                      (lazy-seq
-                       (if (seq matches)
-                         (concat
-                          (map(fn [ends] (map (partial + new-root-idx) ends))
-                              matches)
-                          (inner (rest data)
-                                 (inc data-idx)
-                                 new-node
-                                 new-root
-                                 new-root-idx))
-                         (inner (rest data)
-                                (inc data-idx)
-                                new-node
-                                new-root
-                                new-root-idx))))))]
-      (inner data 0 tree data 0))))
+    (letfn [(step [data data-idx node root-idx]
+              (lazy-seq
+               (loop [data data
+                      data-idx data-idx
+                      node node
+                      root-idx root-idx]
+                 (when-let [s (seq data)]
+                   (let [next-item (first s)
+                         ;;A. Find appropriate node for next-item
+                         child (get-child node next-item)
+                         skip-child (when-not child
+                                      ;;it should walk from skip link to next node
+                                      (follow-skip-link tree node next-item))
+                         new-root-idx (if child
+                                        root-idx
+                                        (- data-idx (prefix-length skip-child) -1))
+                         new-node (or child
+                                      (linked-node skip-child))
+                         matches (match-seq new-node
+                                            (- data-idx new-root-idx))]
+                     (if (seq matches)
+                       (concat
+                        (map (fn [[start end]]
+                               [(+ new-root-idx start) (+ new-root-idx end)])
+                             matches)
+                        (step (rest s)
+                              (inc data-idx)
+                              new-node
+                              new-root-idx))
+                       (recur (rest s)
+                              (inc data-idx)
+                              new-node
+                              new-root-idx)))))))]
+      (when (and (pos? max-length) (seq data))
+        (step data 0 tree 0)))))
 
 (defn ac-index [patterns]
   (let [tree (box)]
