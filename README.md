@@ -1,4 +1,4 @@
-# clj-index [![Build Status](https://travis-ci.org/ikoblik/clj-index.png?branch=master)](https://travis-ci.org/ikoblik/clj-index)
+# clj-index [![CI](https://github.com/ikoblik/clj-index/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/ikoblik/clj-index/actions/workflows/ci.yml)
 
 Indexing and matching library written in Clojure. Works on sequences
 of any type.
