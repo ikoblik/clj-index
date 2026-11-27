@@ -69,7 +69,11 @@
   (testing "Usual cases"
     (is (= (@#'sut/find-L-map (find-reverse-N "cabdabdab")) {4 5, 7 2}))
     (is (= (@#'sut/find-L-map (find-reverse-N "ab:abab")) {5 4}))
-    (is (= (@#'sut/find-L-map (find-reverse-N "dabababab")) {7 2, 5 4, 3 6}))))
+    (is (= (@#'sut/find-L-map (find-reverse-N "dabababab")) {7 2, 5 4, 3 6}))
+    ;; Multiple occurrences of the same suffix must keep the rightmost (largest) index.
+    (is (= (@#'sut/find-L-map (find-reverse-N "bcbbab")) {5 3}))
+    ;; Suffix matching near the start of the pattern (j = 1) must not be skipped.
+    (is (= (@#'sut/find-L-map (find-reverse-N "xbab")) {3 1}))))
 
 (deftest find-L-all-cases
   (testing "Null cases"
@@ -144,10 +148,34 @@
     (are [x] (nil? x)
 	 (match (bm-index "a") nil)
 	 (match (bm-index "a") [])
-	 (match (bm-index "a") "")))
+	 (match (bm-index "a") "")
+	 (match (bm-index "") "abc")))
   (testing "Accuracy"
     (is (= (match (bm-index "a") "aaaa") [0 1 2 3]))
     (is (= (match (bm-index "aa") "aaaaaa") [0 1 2 3 4]))
     (is (= (match (bm-index "abc") "abc") [0]))
     (is (= (match (bm-index "abc") "abcabcabc") [0 3 6]))
-    (is (= (match (bm-index "abc") "abc#abc#abc") [0 4 8]))))
+    (is (= (match (bm-index "abc") "abc#abc#abc") [0 4 8]))
+    (is (= (match (bm-index "bcbbab") "abbcbbabb") [2]))
+    (let [boundary "\r\n--LDZvbhRhql4MDqfMQ96LXDbla0AQuuKTL"
+          payload (str "prefix-with-a-L-mismatch" boundary "--\r\n")]
+      (is (= (match (bm-index boundary) payload)
+             [(.indexOf payload boundary)]))))
+  (testing "Randomized comparison against String.indexOf"
+    (let [rng (java.util.Random. 42)
+          alphabet "abc"
+          rand-str (fn [min-len max-len]
+                     (let [len (+ min-len (.nextInt rng (inc (- max-len min-len))))]
+                       (apply str (repeatedly len #(.charAt alphabet (.nextInt rng (count alphabet)))))))
+          all-index-of (fn [^String s ^String p]
+                         (loop [from 0 acc []]
+                           (let [i (.indexOf s p (int from))]
+                             (if (neg? i)
+                               acc
+                               (recur (inc i) (conj acc i))))))]
+      (dotimes [_ 2000]
+        (let [p (rand-str 1 10)
+              s (str (rand-str 0 12) p (rand-str 0 12))]
+          (is (= (all-index-of s p)
+                 (vec (match (bm-index p) s)))
+              (str "Mismatch for pattern=" (pr-str p) " text=" (pr-str s))))))))

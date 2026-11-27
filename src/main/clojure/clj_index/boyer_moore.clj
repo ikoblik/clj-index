@@ -74,7 +74,7 @@
 	      (conj! l-val-map [(- n n-value) (- n cc 1)])
 	      l-val-map)))
 	(transient {})
-	(range (- n 2)))))))
+	(range (dec n) 0 -1))))))
 
 (defn find-L
   ([rev-n-values]
@@ -179,7 +179,7 @@
 				    (max-shift this (- n failed-on 1) bad-char))]
 			(cons (if (nil? failed-on) (- k n))
 			      (inner (drop shift data) (+ k shift))))))))]
-	   (when (seq data)
+	   (when (and (pos? n) (seq data))
 	     (remove nil? (inner data (count L)))))))
 
 (defn bm-index [pattern]
